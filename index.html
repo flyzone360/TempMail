@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Postbox — Temporary Email</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root{
+    --blur: 22px;
+    --radius-lg: 26px;
+    --radius-md: 16px;
+    --radius-sm: 12px;
+    --accent-a: #5e8bff;
+    --accent-b: #a86bff;
+    --danger: #ff5f6d;
+    --danger-b: #ff8a5c;
+    --success: #34d399;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+    --mono: "SF Mono", "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+
+  html[data-theme="light"]{
+    --bg-1: #cfe0f7;
+    --bg-2: #f4d6e8;
+    --bg-3: #d9d1f5;
+    --text: #14161a;
+    --text-dim: #5b5f6b;
+    --glass: rgba(255,255,255,0.55);
+    --glass-strong: rgba(255,255,255,0.78);
+    --glass-border: rgba(255,255,255,0.65);
+    --shadow: 0 8px 32px rgba(31,38,60,0.14);
+    --card-hover: rgba(255,255,255,0.85);
+    --divider: rgba(20,22,26,0.08);
+  }
+
+  html[data-theme="dark"]{
+    --bg-1: #0d0f1a;
+    --bg-2: #1a1330;
+    --bg-3: #251a3d;
+    --text: #f1f2f6;
+    --text-dim: #a3a7b7;
+    --glass: rgba(28,28,40,0.55);
+    --glass-strong: rgba(32,32,46,0.78);
+    --glass-border: rgba(255,255,255,0.10);
+    --shadow: 0 8px 32px rgba(0,0,0,0.45);
+    --card-hover: rgba(40,40,56,0.85);
+    --divider: rgba(255,255,255,0.08);
+  }
+
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; padding:0; height:100%; }
+  body{
+    font-family:var(--font);
+    color:var(--text);
+    min-height:100vh;
+    overflow-x:hidden;
+    transition:color 0.4s ease;
+  }
+
+  .bg{
+    position:fixed;
+    inset:0;
+    z-index:-2;
+    background:linear-gradient(135deg, var(--bg-1), var(--bg-2) 55%, var(--bg-3));
+    transition:background 0.6s ease;
+  }
+  .blob{
+    position:fixed;
+    border-radius:50%;
+    filter:blur(60px);
+    opacity:0.55;
+    z-index:-1;
+    will-change:transform;
+  }
+  .blob1{ width:480px; height:480px; background:var(--accent-a); top:-140px; left:-120px; animation:float1 22s ease-in-out infinite; }
+  .blob2{ width:420px; height:420px; background:var(--accent-b); bottom:-160px; right:-100px; animation:float2 26s ease-in-out infinite; }
+  .blob3{ width:300px; height:300px; background:#ff8fb1; top:40%; right:10%; animation:float3 18s ease-in-out infinite; opacity:0.35; }
+  @keyframes float1{ 0%,100%{ transform:translate(0,0) scale(1);} 50%{ transform:translate(60px,80px) scale(1.15);} }
+  @keyframes float2{ 0%,100%{ transform:translate(0,0) scale(1);} 50%{ transform:translate(-50px,-60px) scale(1.1);} }
+  @keyframes float3{ 0%,100%{ transform:translate(0,0);} 50%{ transform:translate(-40px,50px);} }
+
+  .wrap{ max-width:640px; margin:0 auto; padding:36px 20px 100px; }
+
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom:30px;
+    animation:dropIn 0.6s cubic-bezier(.2,.9,.25,1) both;
+  }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand .mark{
+    width:38px; height:38px; border-radius:11px;
+    background:linear-gradient(135deg, var(--accent-a), var(--accent-b));
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px;
+    box-shadow:0 4px 14px rgba(94,139,255,0.4);
+  }
+  .brand h1{ font-size:20px; font-weight:700; margin:0; letter-spacing:-0.02em; }
+
+  .theme-toggle{
+    display:flex; align-items:center; gap:8px;
+    background:var(--glass);
+    border:1px solid var(--glass-border);
+    backdrop-filter:blur(var(--blur)) saturate(180%);
+    -webkit-backdrop-filter:blur(var(--blur)) saturate(180%);
+    border-radius:999px;
+    padding:5px;
+    cursor:pointer;
+    box-shadow:var(--shadow);
+  }
+  .theme-toggle .icon{
+    width:26px; height:26px;
+    display:flex; align-items:center; justify-content:center;
+    border-radius:50%;
+    font-size:13px;
+    transition:all 0.35s cubic-bezier(.2,.9,.25,1);
+  }
+  .theme-toggle .icon.active{
+    background:linear-gradient(135deg, var(--accent-a), var(--accent-b));
+    box-shadow:0 2px 10px rgba(94,139,255,0.5);
+  }
+
+  .glass{
+    background:var(--glass);
+    border:1px solid var(--glass-border);
+    backdrop-filter:blur(var(--blur)) saturate(180%);
+    -webkit-backdrop-filter:blur(var(--blur)) saturate(180%);
+    border-radius:var(--radius-lg);
+    box-shadow:var(--shadow);
+  }
+
+  .panel{ padding:28px; margin-bottom:24px; animation:dropIn 0.6s 0.05s cubic-bezier(.2,.9,.25,1) both; }
+  @keyframes dropIn{
+    from{ opacity:0; transform:translateY(-14px) scale(0.98); }
+    to{ opacity:1; transform:translateY(0) scale(1); }
+  }
+
+  .field-label{
+    font-size:12.5px; font-weight:600; color:var(--text-dim);
+    text-transform:uppercase; letter-spacing:0.04em;
+    margin-bottom:8px; display:block;
+  }
+  .alias-row{
+    display:flex; align-items:center; flex-wrap:wrap; gap:2px 0;
+    background:var(--glass-strong);
+    border:1px solid var(--divider);
+    border-radius:var(--radius-md);
+    padding:6px 10px;
+    margin-bottom:14px;
+  }
+  .alias-row input{
+    order:1;
+    flex:1 1 100%; width:100%; min-width:0;
+    background:transparent; border:none; outline:none;
+    padding:10px 2px; font-family:var(--mono); font-size:15px; color:var(--text);
+    caret-color: var(--accent-a);
+    cursor:text;
+  }
+  .alias-row{ transition:box-shadow 0.25s ease, border-color 0.25s ease; }
+  .alias-row:focus-within{
+    box-shadow:0 0 0 3px rgba(94,139,255,0.25);
+    border-color:var(--accent-a);
+  }
+  .hint-text{
+    font-size:12.5px;
+    color:var(--text-dim);
+    margin:0 0 20px 2px;
+    line-height:1.5;
+  }
+  #diceBtn:active{ animation:diceRoll 0.4s ease; }
+  @keyframes diceRoll{
+    0%{ transform:rotate(0deg) scale(1); }
+    50%{ transform:rotate(180deg) scale(1.15); }
+    100%{ transform:rotate(360deg) scale(1); }
+  }
+
+  /* Little animation on every single button press, site-wide */
+  @keyframes btnPop{
+    0%{ transform:scale(1); }
+    40%{ transform:scale(0.91); }
+    70%{ transform:scale(1.05); }
+    100%{ transform:scale(1); }
+  }
+  .btn-pop{ animation: btnPop 0.35s cubic-bezier(.2,.9,.25,1); }
+
+  /* Refresh button: icon spins like it's actually fetching */
+  @keyframes spinOnce{ from{ transform:rotate(0deg); } to{ transform:rotate(360deg); } }
+  #refreshBtn.spinning .refresh-icon{ display:inline-block; animation:spinOnce 0.5s ease; }
+
+  /* Burn button: little shake, like it's warning you before it torches things */
+  @keyframes shakeBtn{
+    0%,100%{ transform:translateX(0); }
+    20%{ transform:translateX(-4px) rotate(-2deg); }
+    40%{ transform:translateX(4px) rotate(2deg); }
+    60%{ transform:translateX(-3px) rotate(-1deg); }
+    80%{ transform:translateX(3px) rotate(1deg); }
+  }
+  #burnBtn.shake{ animation:shakeBtn 0.4s ease; }
+
+  /* Theme toggle icons: little bounce when they become active */
+  @keyframes iconBounce{
+    0%{ transform:scale(1) rotate(0deg); }
+    50%{ transform:scale(1.25) rotate(15deg); }
+    100%{ transform:scale(1) rotate(0deg); }
+  }
+  .theme-toggle .icon.bounce{ animation:iconBounce 0.4s cubic-bezier(.2,.9,.25,1); }
+  .alias-row input::placeholder{ color:var(--text-dim); white-space:pre; }
+  .alias-row .domain{
+    order:2;
+    font-family:var(--mono); font-size:13px; color:var(--text-dim);
+    padding:4px 6px 4px 4px; white-space:nowrap;
+  }
+  .alias-row #diceBtn{
+    order:3;
+    margin-left:auto;
+  }
+  .icon-btn{
+    display:flex; align-items:center; justify-content:center;
+    width:38px; height:38px; border-radius:var(--radius-sm);
+    border:none; background:transparent; color:var(--text);
+    cursor:pointer; font-size:16px;
+    transition:transform 0.18s cubic-bezier(.2,.9,.25,1), background 0.2s ease;
+  }
+  .icon-btn:hover{ background:var(--divider); }
+  .icon-btn:active{ transform:scale(0.88) rotate(20deg); }
+
+  .ttl-options{ display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap; }
+  .ttl-chip{
+    padding:9px 15px; border-radius:999px; font-size:13px; font-weight:600;
+    border:1px solid var(--divider); background:var(--glass-strong); color:var(--text-dim);
+    cursor:pointer; transition:all 0.2s cubic-bezier(.2,.9,.25,1);
+  }
+  .ttl-chip:hover{ transform:translateY(-1px); }
+  .ttl-chip.active{
+    background:linear-gradient(135deg, var(--accent-a), var(--accent-b));
+    color:#fff; border-color:transparent;
+    box-shadow:0 4px 14px rgba(94,139,255,0.4);
+  }
+
+  .btn{
+    position:relative; overflow:hidden; border:none; border-radius:var(--radius-md);
+    padding:14px 22px; font-family:var(--font); font-size:15px; font-weight:600;
+    cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    transition:transform 0.15s cubic-bezier(.2,.9,.25,1), box-shadow 0.25s ease, opacity 0.2s ease;
+  }
+  .btn:active{ transform:scale(0.96); }
+  .btn:disabled{ opacity:0.5; cursor:default; transform:none; }
+  .btn-primary{
+    background:linear-gradient(135deg, var(--accent-a), var(--accent-b));
+    color:#fff; width:100%;
+    box-shadow:0 8px 22px rgba(94,139,255,0.35);
+  }
+  .btn-primary:hover:not(:disabled){ box-shadow:0 10px 28px rgba(94,139,255,0.5); }
+  .btn-ghost{ background:var(--glass-strong); color:var(--text); border:1px solid var(--divider); }
+  .btn-ghost:hover{ background:var(--card-hover); }
+  .btn-danger{ background:linear-gradient(135deg, var(--danger), var(--danger-b)); color:#fff; }
+  .btn-sm{ padding:9px 14px; font-size:13px; border-radius:10px; }
+
+  .ripple{
+    position:absolute; border-radius:50%; background:rgba(255,255,255,0.5);
+    transform:scale(0); animation:rippleAnim 0.6s ease-out; pointer-events:none;
+  }
+  @keyframes rippleAnim{ to{ transform:scale(3); opacity:0; } }
+
+  .mailbox-active{ display:none; }
+  .mailbox-active.show{ display:block; }
+  .create-panel.hide{ display:none; }
+
+  .addr-top{ display:flex; align-items:center; gap:16px; margin-bottom:20px; }
+  .ring-wrap{ position:relative; width:66px; height:66px; flex-shrink:0; }
+  .ring-wrap svg{ transform:rotate(-90deg); }
+  .ring-bg{ fill:none; stroke:var(--divider); stroke-width:5; }
+  .ring-fg{ fill:none; stroke:url(#ringGrad); stroke-width:5; stroke-linecap:round; transition:stroke-dashoffset 1s linear; }
+  .ring-label{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:10px; font-weight:700; font-family:var(--mono);
+  }
+  .addr-info{ flex:1; min-width:0; }
+  .addr-info .tag{ font-size:11.5px; color:var(--text-dim); font-weight:600; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px; }
+  .addr-info .addr{ font-family:var(--mono); font-size:17px; font-weight:600; word-break:break-all; }
+  .addr-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+
+  .qr-box{ display:none; justify-content:center; padding:20px 0 4px; animation:dropIn 0.35s ease both; }
+  .qr-box.show{ display:flex; }
+  .qr-box .qr-inner{ background:#fff; padding:14px; border-radius:16px; box-shadow:var(--shadow); }
+
+  .inbox-header{ display:flex; align-items:center; justify-content:space-between; padding:0 6px 12px; }
+  .inbox-header h2{ font-size:16px; font-weight:700; margin:0; }
+  .inbox-header .count{
+    font-family:var(--mono); font-size:12px; color:var(--text-dim);
+    background:var(--glass-strong); padding:4px 10px; border-radius:999px;
+  }
+
+  .messages{ display:flex; flex-direction:column; gap:10px; }
+  .msg{
+    padding:16px 18px; cursor:pointer; position:relative;
+    transition:transform 0.2s cubic-bezier(.2,.9,.25,1), background 0.2s ease;
+    animation:msgIn 0.4s cubic-bezier(.2,.9,.25,1) both;
+  }
+  @keyframes msgIn{ from{ opacity:0; transform:translateY(10px) scale(0.98); } to{ opacity:1; transform:translateY(0) scale(1); } }
+  .msg:hover{ background:var(--card-hover); transform:translateY(-2px); }
+  .msg-top{ display:flex; justify-content:space-between; gap:10px; margin-bottom:5px; }
+  .msg-sender{
+    font-family:var(--mono); font-size:12px; color:var(--accent-a);
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    display:flex; align-items:center; gap:6px;
+  }
+  .unread-dot{
+    width:7px; height:7px; border-radius:50%;
+    background:linear-gradient(135deg, var(--accent-a), var(--accent-b));
+    flex-shrink:0; animation:pulseDot 1.6s ease-out infinite;
+  }
+  @keyframes pulseDot{
+    0%{ box-shadow:0 0 0 0 rgba(94,139,255,0.5); }
+    70%{ box-shadow:0 0 0 6px rgba(94,139,255,0); }
+    100%{ box-shadow:0 0 0 0 rgba(94,139,255,0); }
+  }
+  .msg-time{ font-family:var(--mono); font-size:11px; color:var(--text-dim); flex-shrink:0; }
+  .msg-subject{ font-size:15px; font-weight:600; }
+
+  .empty{ padding:44px 20px; text-align:center; color:var(--text-dim); }
+  .empty .icon{ font-size:32px; display:block; margin-bottom:10px; opacity:0.5; }
+
+  .overlay{
+    position:fixed; inset:0; background:rgba(10,10,20,0.35);
+    backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    display:none; align-items:flex-start; justify-content:center;
+    padding:60px 20px; overflow-y:auto; z-index:20;
+    opacity:0; transition:opacity 0.25s ease;
+  }
+  .overlay.show{ display:flex; opacity:1; }
+  .modal{
+    max-width:600px; width:100%; padding:28px; position:relative;
+    transform:translateY(16px) scale(0.97); opacity:0;
+    transition:all 0.3s cubic-bezier(.2,.9,.25,1);
+  }
+  .overlay.show .modal{ transform:translateY(0) scale(1); opacity:1; }
+  .modal h3{ font-size:19px; margin:0 36px 6px 0; }
+  .modal .modal-meta{
+    font-family:var(--mono); font-size:12px; color:var(--text-dim);
+    margin-bottom:16px; padding-bottom:14px; border-bottom:1px solid var(--divider);
+  }
+  .modal .modal-body{ font-size:15px; line-height:1.6; white-space:pre-wrap; word-break:break-word; }
+  .modal .modal-body iframe{ width:100%; min-height:280px; border:1px solid rgba(255,255,255,0.14); border-radius:10px; }
+
+  /* ---------- Message reading pane: always dark glass, always pure white text ---------- */
+  .message-modal{
+    background: rgba(18,18,32,0.62) !important;
+    border-color: rgba(255,255,255,0.16) !important;
+  }
+  .message-modal h3{ color:#ffffff; font-family:var(--font); }
+  .message-modal .modal-meta{
+    color: rgba(255,255,255,0.6) !important;
+    border-color: rgba(255,255,255,0.16) !important;
+  }
+  .message-modal .modal-body{
+    color:#ffffff !important;
+    font-family:var(--font);
+  }
+  .message-modal .modal-body pre{ color:#ffffff !important; }
+
+  .spinner{
+    display:inline-block; width:14px; height:14px;
+    border:2px solid rgba(255,255,255,0.4); border-top-color:#fff;
+    border-radius:50%; animation:spin 0.7s linear infinite;
+  }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  .toasts{
+    position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
+    display:flex; flex-direction:column; gap:8px; z-index:30;
+    width:calc(100% - 40px); max-width:400px; align-items:center;
+  }
+  .toast{
+    padding:12px 18px; border-radius:14px; font-size:13.5px; font-weight:600;
+    display:flex; align-items:center; gap:8px;
+    animation:toastIn 0.35s cubic-bezier(.2,.9,.25,1) both, toastOut 0.35s ease 3s forwards;
+    box-shadow:var(--shadow); width:100%; justify-content:center;
+  }
+  @keyframes toastIn{ from{ opacity:0; transform:translateY(16px); } to{ opacity:1; transform:translateY(0); } }
+  @keyframes toastOut{ to{ opacity:0; transform:translateY(-8px); } }
+  .toast.info{ background:var(--glass-strong); color:var(--text); border:1px solid var(--divider); }
+  .toast.error{ background:linear-gradient(135deg, var(--danger), var(--danger-b)); color:#fff; }
+  .toast.success{ background:linear-gradient(135deg, #34d399, #22c1a1); color:#fff; }
+
+  footer{ text-align:center; margin-top:36px; font-size:11.5px; color:var(--text-dim); font-family:var(--mono); }
+
+  @media (max-width:480px){
+    .addr-info .addr{ font-size:14px; }
+    .brand h1{ font-size:17px; }
+  }
+
+  /* ---------- Loader ---------- */
+  #loader{
+    position:fixed; inset:0; z-index:100;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:22px;
+    background:linear-gradient(135deg, var(--bg-1), var(--bg-2) 55%, var(--bg-3));
+    transition:opacity 0.5s ease, visibility 0.5s ease;
+  }
+  #loader.fade-out{ opacity:0; visibility:hidden; }
+  #loaderStage{ width:min(360px, 82vw); }
+  #loaderStage svg{ width:100%; height:auto; overflow:visible; }
+  .loader-pct{
+    font-family:var(--mono); font-size:14px; font-weight:700;
+    color:var(--text-dim); letter-spacing:0.05em;
+  }
+  .loader-label{
+    font-family:var(--font); font-size:13px; font-weight:600;
+    color:var(--text-dim); text-transform:uppercase; letter-spacing:0.08em;
+  }
+  #arrowGroup{ transition:transform 0.05s linear; }
+  #balloonGroup{ transform-origin:center; }
+  #balloonGroup.pop{ animation:balloonPop 0.35s ease forwards; }
+  @keyframes balloonPop{
+    0%{ transform:scale(1); opacity:1; }
+    40%{ transform:scale(1.35); opacity:1; }
+    100%{ transform:scale(0); opacity:0; }
+  }
+  .confetti{
+    opacity:0;
+  }
+  .confetti.burst{
+    animation:confettiBurst 0.6s ease-out forwards;
+  }
+  @keyframes confettiBurst{
+    0%{ opacity:1; transform:translate(0,0) scale(1); }
+    100%{ opacity:0; transform:translate(var(--dx), var(--dy)) scale(0.3); }
+  }
+  #bowGroup.recoil{ animation:bowRecoil 0.3s ease; }
+  @keyframes bowRecoil{
+    0%{ transform:translateX(0) rotate(0deg); }
+    30%{ transform:translateX(-6px) rotate(-4deg); }
+    100%{ transform:translateX(0) rotate(0deg); }
+  }
+
+  #mainWrap{ opacity:0; transform:translateY(10px); transition:opacity 0.6s ease, transform 0.6s ease; }
+  #mainWrap.loaded{ opacity:1; transform:translateY(0); }
+
+  .dev-credit{
+    color:var(--accent-a);
+    font-weight:700;
+    text-decoration:none;
+    cursor:pointer;
+    transition:opacity 0.2s ease;
+  }
+  .dev-credit:hover{ opacity:0.75; text-decoration:underline; }
+
+  .recent-section{ margin-bottom:8px; }
+  .recent-chips{ display:flex; gap:10px; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .recent-chip{
+    flex-shrink:0;
+    display:flex; flex-direction:column; gap:4px;
+    padding:10px 14px;
+    border-radius:14px;
+    background:var(--glass-strong);
+    border:1px solid var(--divider);
+    cursor:pointer;
+    transition:transform 0.18s cubic-bezier(.2,.9,.25,1), background 0.2s ease;
+    min-width:140px;
+  }
+  .recent-chip:hover{ transform:translateY(-2px); background:var(--card-hover); }
+  .recent-chip.current{ border-color:var(--accent-a); box-shadow:0 0 0 2px rgba(94,139,255,0.2); }
+  .recent-chip .rc-addr{ font-family:var(--mono); font-size:12px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .recent-chip .rc-status{ font-family:var(--mono); font-size:10.5px; color:var(--text-dim); }
+  .recent-chip .rc-status.expired{ color:var(--danger); }
+  .add-tab-chip{
+    align-items:center; justify-content:center;
+    background:linear-gradient(135deg, rgba(94,139,255,0.12), rgba(168,107,255,0.12));
+    border:1.5px dashed var(--accent-a);
+    min-width:110px;
+  }
+  .add-tab-chip .rc-add-icon{ font-size:18px; font-weight:700; color:var(--accent-a); line-height:1; }
+  .add-tab-chip:hover{ background:linear-gradient(135deg, rgba(94,139,255,0.22), rgba(168,107,255,0.22)); }
+
+  /* ---------- Confirm dialog ---------- */
+  .confirm-actions{ display:flex; gap:10px; margin-top:22px; }
+  .confirm-actions .btn{ flex:1; }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="blob blob1"></div>
+<div class="blob blob2"></div>
+<div class="blob blob3"></div>
+
+<div id="loader">
+  <div id="loaderStage">
+    <svg viewBox="0 0 400 160" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="loaderGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#5e8bff"/>
+          <stop offset="100%" stop-color="#a86bff"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Bow -->
+      <g id="bowGroup">
+        <path d="M55,25 Q20,80 55,135" fill="none" stroke="url(#loaderGrad)" stroke-width="6" stroke-linecap="round"/>
+        <line id="bowString" x1="55" y1="25" x2="55" y2="135" stroke="var(--text-dim)" stroke-width="1.5"/>
+      </g>
+
+      <!-- Arrow -->
+      <g id="arrowGroup">
+        <line x1="0" y1="0" x2="34" y2="0" stroke="var(--text)" stroke-width="3" stroke-linecap="round" transform="translate(55,80)"/>
+        <path d="M89,80 L78,74 L82,80 L78,86 Z" fill="url(#loaderGrad)"/>
+      </g>
+
+      <!-- Balloon -->
+      <g id="balloonGroup" transform="translate(345,80)">
+        <line x1="0" y1="24" x2="0" y2="42" stroke="var(--text-dim)" stroke-width="1.5"/>
+        <ellipse cx="0" cy="0" rx="26" ry="30" fill="url(#loaderGrad)"/>
+        <path d="M-4,29 L0,36 L4,29 Z" fill="url(#loaderGrad)"/>
+        <ellipse cx="-9" cy="-11" rx="6" ry="9" fill="rgba(255,255,255,0.35)"/>
+      </g>
+
+      <!-- Confetti pieces (shown on pop) -->
+      <g id="confettiGroup" transform="translate(345,80)">
+        <circle class="confetti" cx="0" cy="0" r="4" fill="#5e8bff" style="--dx:-40px; --dy:-30px;"/>
+        <circle class="confetti" cx="0" cy="0" r="4" fill="#a86bff" style="--dx:40px; --dy:-30px;"/>
+        <circle class="confetti" cx="0" cy="0" r="3" fill="#ff8fb1" style="--dx:-45px; --dy:20px;"/>
+        <circle class="confetti" cx="0" cy="0" r="3" fill="#34d399" style="--dx:45px; --dy:22px;"/>
+        <circle class="confetti" cx="0" cy="0" r="3.5" fill="#5e8bff" style="--dx:0px; --dy:-46px;"/>
+        <circle class="confetti" cx="0" cy="0" r="3.5" fill="#a86bff" style="--dx:0px; --dy:46px;"/>
+        <circle class="confetti" cx="0" cy="0" r="3" fill="#ffb648" style="--dx:-30px; --dy:-40px;"/>
+        <circle class="confetti" cx="0" cy="0" r="3" fill="#ffb648" style="--dx:30px; --dy:40px;"/>
+      </g>
+    </svg>
+  </div>
+  <div class="loader-pct" id="loaderPct">0%</div>
+  <div class="loader-label" id="loaderLabel">Loading Postbox…</div>
+</div>
+
+<div class="wrap" id="mainWrap">
+  <header>
+    <div class="brand">
+      <div class="mark">✉️</div>
+      <h1>Postbox</h1>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <button class="icon-btn glass" id="infoBtn" title="How this works" style="width:38px; height:38px; box-shadow:var(--shadow);">ⓘ</button>
+      <div class="theme-toggle" id="themeToggle" title="Toggle theme">
+        <div class="icon" id="iconSun">☀️</div>
+        <div class="icon" id="iconMoon">🌙</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="glass panel create-panel" id="createPanel">
+    <label class="field-label">Choose your address</label>
+    <div class="alias-row" id="aliasRow">
+      <input id="aliasInput" type="text" placeholder="" maxlength="31" autocomplete="off" spellcheck="false">
+      <span class="domain">@tampmail.app</span>
+      <button class="icon-btn" id="diceBtn" title="Feeling lazy? Generate a random alias">🎲</button>
+    </div>
+    <p class="hint-text">Type your own alias, or just smash the dice if you can't think of one.</p>
+
+    <label class="field-label">Expires in</label>
+    <div class="ttl-options" id="ttlOptions">
+      <div class="ttl-chip" data-ttl="600">10 min</div>
+      <div class="ttl-chip active" data-ttl="3600">1 hour</div>
+      <div class="ttl-chip" data-ttl="21600">6 hours</div>
+      <div class="ttl-chip" data-ttl="86400">24 hours</div>
+    </div>
+
+    <button class="btn btn-primary" id="createBtn">Create mailbox</button>
+  </div>
+
+  <div class="glass panel mailbox-active" id="mailboxActive">
+    <div class="addr-top">
+      <div class="ring-wrap">
+        <svg width="66" height="66" viewBox="0 0 66 66">
+          <defs>
+            <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="var(--accent-a)"/>
+              <stop offset="100%" stop-color="var(--accent-b)"/>
+            </linearGradient>
+          </defs>
+          <circle class="ring-bg" cx="33" cy="33" r="28"></circle>
+          <circle class="ring-fg" id="ringFg" cx="33" cy="33" r="28" stroke-dasharray="176" stroke-dashoffset="0"></circle>
+        </svg>
+        <div class="ring-label" id="ringLabel">--</div>
+      </div>
+      <div class="addr-info">
+        <div class="tag">Your temporary address</div>
+        <div class="addr" id="addrText">—</div>
+      </div>
+    </div>
+
+    <div class="addr-actions">
+      <button class="btn btn-ghost btn-sm" id="copyBtn">📋 Copy</button>
+      <button class="btn btn-ghost btn-sm" id="qrBtn">▦ QR code</button>
+      <button class="btn btn-ghost btn-sm" id="refreshBtn"><span class="refresh-icon">↻</span> Refresh</button>
+      <button class="btn btn-danger btn-sm" id="burnBtn">🔥 Burn &amp; new</button>
+    </div>
+
+    <div class="qr-box" id="qrBox">
+      <div class="qr-inner" id="qrCanvas"></div>
+    </div>
+  </div>
+
+  <div class="recent-section" id="recentSection" style="display:none;">
+    <div class="inbox-header">
+      <h2>Recent addresses</h2>
+      <span class="count" id="recentCount"></span>
+    </div>
+    <div class="recent-chips glass panel" id="recentChips" style="padding:12px;"></div>
+  </div>
+
+  <div class="inbox-header">
+    <h2>Inbox</h2>
+    <span class="count" id="msgCount"></span>
+  </div>
+
+  <div class="messages glass panel" id="messages" style="padding:8px;">
+    <div class="empty"><span class="icon">📭</span>Create an address to start receiving mail</div>
+  </div>
+
+  <footer>
+    Built on the TampMail API · inbox auto-refreshes every 5s<br>
+    Developed by <a href="https://www.instagram.com/raj_op_360/" class="dev-credit" id="devCredit">@Raj_op_360</a>
+  </footer>
+</div>
+
+<div class="overlay" id="infoOverlay">
+  <div class="glass modal">
+    <button class="icon-btn" id="infoClose" style="position:absolute; top:16px; right:16px;">✕</button>
+    <h3>alright, quick rundown</h3>
+    <div class="modal-meta">— raj</div>
+    <div class="modal-body" style="font-size:14.5px; line-height:1.75;">
+      made this cause i was sick of giving out my real email to every random site that wants it.
+      <br><br>
+      type any name you want for your address, or just smash the dice button if you don't care what it says. hit create and it's live.
+      <br><br>
+      inbox refreshes itself every 5 sec, so just leave it open, mail shows up on its own. the ring around the timer is how much time your address has left before it dies.
+      <br><br>
+      done early? burn it and grab a new one. also kept the last few addresses you made in the "recent" list below in case you need to jump back to one.
+      <br><br>
+      nothing's saved anywhere once it expires or you close the tab. that's it, go send some spam-bait mail somewhere lol.
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="glass modal message-modal">
+    <button class="icon-btn" id="modalClose" style="position:absolute; top:16px; right:16px; color:#fff;">✕</button>
+    <h3 id="modalSubject"></h3>
+    <div class="modal-meta" id="modalMeta"></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div class="overlay" id="confirmOverlay">
+  <div class="glass modal" style="max-width:380px;">
+    <h3 id="confirmTitle">Are you sure?</h3>
+    <div class="modal-body" id="confirmMessage" style="font-size:14.5px;"></div>
+    <div class="confirm-actions">
+      <button class="btn btn-ghost" id="confirmCancel">Cancel</button>
+      <button class="btn btn-danger" id="confirmOk">OK, burn it</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+const API_KEY = "TM_7fK9xP2mQ8vL4nR6sA1zW5";
+const BASE_URL = "https://api.tampmail.app";
+const DOMAIN = "tampmail.app";
+
+let mailbox = null;
+let selectedTtl = 3600;
+let pollTimer = null;
+let countdownTimer = null;
+let knownMessageIds = new Set();
+let recentMailboxes = []; // session-only history: [{address, expires_at, ttl_seconds}]
+const RING_CIRC = 2 * Math.PI * 28;
+
+const el = (id) => document.getElementById(id);
+const els = {
+  createPanel: el('createPanel'),
+  mailboxActive: el('mailboxActive'),
+  aliasInput: el('aliasInput'),
+  diceBtn: el('diceBtn'),
+  ttlOptions: el('ttlOptions'),
+  createBtn: el('createBtn'),
+  addrText: el('addrText'),
+  copyBtn: el('copyBtn'),
+  qrBtn: el('qrBtn'),
+  qrBox: el('qrBox'),
+  qrCanvas: el('qrCanvas'),
+  refreshBtn: el('refreshBtn'),
+  burnBtn: el('burnBtn'),
+  ringFg: el('ringFg'),
+  ringLabel: el('ringLabel'),
+  messages: el('messages'),
+  msgCount: el('msgCount'),
+  overlay: el('overlay'),
+  modalClose: el('modalClose'),
+  modalSubject: el('modalSubject'),
+  modalMeta: el('modalMeta'),
+  modalBody: el('modalBody'),
+  toasts: el('toasts'),
+  themeToggle: el('themeToggle'),
+  iconSun: el('iconSun'),
+  iconMoon: el('iconMoon'),
+  recentSection: el('recentSection'),
+  recentChips: el('recentChips'),
+  recentCount: el('recentCount'),
+  confirmOverlay: el('confirmOverlay'),
+  confirmTitle: el('confirmTitle'),
+  confirmMessage: el('confirmMessage'),
+  confirmCancel: el('confirmCancel'),
+  confirmOk: el('confirmOk'),
+};
+
+// Promise-based confirm dialog styled to match the rest of the UI (used for burn).
+function confirmDialog(title, message, okLabel){
+  return new Promise((resolve)=>{
+    els.confirmTitle.textContent = title;
+    els.confirmMessage.textContent = message;
+    els.confirmOk.textContent = okLabel || 'OK';
+    els.confirmOverlay.classList.add('show');
+
+    function cleanup(result){
+      els.confirmOverlay.classList.remove('show');
+      els.confirmOk.removeEventListener('click', onOk);
+      els.confirmCancel.removeEventListener('click', onCancel);
+      els.confirmOverlay.removeEventListener('click', onBackdrop);
+      resolve(result);
+    }
+    function onOk(){ cleanup(true); }
+    function onCancel(){ cleanup(false); }
+    function onBackdrop(e){ if(e.target === els.confirmOverlay) cleanup(false); }
+
+    els.confirmOk.addEventListener('click', onOk);
+    els.confirmCancel.addEventListener('click', onCancel);
+    els.confirmOverlay.addEventListener('click', onBackdrop);
+  });
+}
+
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme', t);
+  els.iconSun.classList.toggle('active', t === 'light');
+  els.iconMoon.classList.toggle('active', t === 'dark');
+  const activeIcon = t === 'light' ? els.iconSun : els.iconMoon;
+  activeIcon.classList.remove('bounce');
+  void activeIcon.offsetWidth;
+  activeIcon.classList.add('bounce');
+}
+const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+setTheme(prefersDark ? 'dark' : 'light');
+els.themeToggle.addEventListener('click', ()=>{
+  const current = document.documentElement.getAttribute('data-theme');
+  setTheme(current === 'dark' ? 'light' : 'dark');
+});
+
+document.addEventListener('click', (e)=>{
+  const btn = e.target.closest('.btn, .icon-btn, .ttl-chip');
+  if(!btn) return;
+  const rect = btn.getBoundingClientRect();
+  const ripple = document.createElement('span');
+  const size = Math.max(rect.width, rect.height);
+  ripple.className = 'ripple';
+  ripple.style.width = ripple.style.height = size + 'px';
+  ripple.style.left = (e.clientX - rect.left - size/2) + 'px';
+  ripple.style.top = (e.clientY - rect.top - size/2) + 'px';
+  btn.style.position = btn.style.position || 'relative';
+  btn.appendChild(ripple);
+  setTimeout(()=> ripple.remove(), 650);
+
+  // Every button gets a little punchy bounce on every click, not just ripple.
+  btn.classList.remove('btn-pop');
+  void btn.offsetWidth; // restart animation if clicked rapidly
+  btn.classList.add('btn-pop');
+  setTimeout(()=> btn.classList.remove('btn-pop'), 380);
+});
+
+function toast(msg, type='info'){
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.textContent = msg;
+  els.toasts.appendChild(t);
+  setTimeout(()=> t.remove(), 3500);
+}
+
+els.ttlOptions.addEventListener('click', (e)=>{
+  const chip = e.target.closest('.ttl-chip');
+  if(!chip) return;
+  document.querySelectorAll('.ttl-chip').forEach(c=>c.classList.remove('active'));
+  chip.classList.add('active');
+  selectedTtl = parseInt(chip.dataset.ttl, 10);
+});
+
+function randomAlias(){
+  const adjectives = ['swift','quiet','amber','lunar','cobalt','velvet','arctic','crimson','hidden','golden'];
+  const nouns = ['otter','ember','comet','willow','harbor','falcon','cipher','meadow','raven','quartz'];
+  const a = adjectives[Math.floor(Math.random()*adjectives.length)];
+  const n = nouns[Math.floor(Math.random()*nouns.length)];
+  const num = Math.floor(Math.random()*900 + 100);
+  return `${a}-${n}-${num}`;
+}
+els.diceBtn.addEventListener('click', ()=>{
+  els.aliasInput.value = randomAlias();
+});
+// Tapping anywhere in the pill (not just the tiny input) focuses the field —
+// easier to hit on a phone screen, and makes it obvious it's typeable.
+document.getElementById('aliasRow').addEventListener('click', (e)=>{
+  if(e.target === els.aliasInput || e.target.closest('#diceBtn')) return;
+  els.aliasInput.focus();
+});
+
+/* ---------------- Typewriter placeholder ---------------- */
+const TYPEWRITER_WORDS = ['Delhi', 'Raj', 'India', 'NewYork', 'Introtalk', 'Patna', 'Chola bhatura', 'Your name', 'Your location', 'anything'];
+let twWordIndex = 0, twCharIndex = 0, twDeleting = false, twTimer = null;
+
+function typewriterTick(){
+  clearTimeout(twTimer);
+  // Pause the animation while the person is actually typing something.
+  if(els.aliasInput.value){
+    twTimer = setTimeout(typewriterTick, 400);
+    return;
+  }
+  const word = TYPEWRITER_WORDS[twWordIndex];
+  if(!twDeleting){
+    twCharIndex++;
+    els.aliasInput.placeholder = word.slice(0, twCharIndex);
+    if(twCharIndex === word.length){
+      twDeleting = true;
+      twTimer = setTimeout(typewriterTick, 1200); // hold the full word briefly
+      return;
+    }
+    twTimer = setTimeout(typewriterTick, 95);
+  } else {
+    twCharIndex--;
+    els.aliasInput.placeholder = word.slice(0, twCharIndex);
+    if(twCharIndex === 0){
+      twDeleting = false;
+      twWordIndex = (twWordIndex + 1) % TYPEWRITER_WORDS.length;
+      twTimer = setTimeout(typewriterTick, 300);
+      return;
+    }
+    twTimer = setTimeout(typewriterTick, 45);
+  }
+}
+typewriterTick();
+
+function apiHeaders(){
+  return { "X-API-Key": API_KEY, "Content-Type": "application/json" };
+}
+function validAlias(v){
+  return /^[a-z0-9._-]{3,31}$/.test(v);
+}
+
+els.createBtn.addEventListener('click', createMailbox);
+
+async function createMailbox(){
+  let username = els.aliasInput.value.trim().toLowerCase();
+  if(username && !validAlias(username)){
+    toast('Alias must be 3–31 chars: lowercase letters, numbers, dot, underscore, hyphen', 'error');
+    return;
+  }
+  els.createBtn.disabled = true;
+  const originalHtml = els.createBtn.innerHTML;
+  els.createBtn.innerHTML = '<span class="spinner"></span> Creating…';
+  try{
+    const body = { domain: DOMAIN, ttl: selectedTtl };
+    if(username) body.username = username;
+    const res = await fetch(`${BASE_URL}/mailbox`, {
+      method: 'POST',
+      headers: apiHeaders(),
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if(!res.ok || !data.success){
+      if(res.status === 409) throw new Error('That alias is taken — try another or use the dice button');
+      throw new Error(data.error || data.message || `Request failed (${res.status})`);
+    }
+    mailbox = data.mailbox;
+    knownMessageIds = new Set();
+    rememberMailbox(mailbox);
+    activateMailboxUI();
+    toast('Mailbox created', 'success');
+  }catch(err){
+    toast(err.message, 'error');
+  }finally{
+    els.createBtn.disabled = false;
+    els.createBtn.innerHTML = originalHtml;
+  }
+}
+
+function rememberMailbox(mb){
+  recentMailboxes = recentMailboxes.filter(m => m.address !== mb.address);
+  recentMailboxes.unshift({ address: mb.address, expires_at: mb.expires_at, ttl_seconds: mb.ttl_seconds });
+  recentMailboxes = recentMailboxes.slice(0, 6);
+  renderRecentMailboxes();
+}
+
+function renderRecentMailboxes(){
+  if(recentMailboxes.length === 0){
+    els.recentSection.style.display = 'none';
+    return;
+  }
+  els.recentSection.style.display = 'block';
+  els.recentCount.textContent = recentMailboxes.length;
+  els.recentChips.innerHTML = '';
+  const now = Math.floor(Date.now() / 1000);
+  recentMailboxes.forEach(mb=>{
+    const remaining = mb.expires_at - now;
+    const isExpired = remaining <= 0;
+    const isCurrent = mailbox && mailbox.address === mb.address;
+    const chip = document.createElement('div');
+    chip.className = 'recent-chip' + (isCurrent ? ' current' : '');
+    const timeLabel = isExpired ? 'expired' : `${Math.max(1, Math.floor(remaining/60))}m left`;
+    chip.innerHTML = `
+      <span class="rc-addr">${escapeHtml(mb.address)}</span>
+      <span class="rc-status ${isExpired ? 'expired' : ''}">${isCurrent ? 'viewing now' : timeLabel}</span>
+    `;
+    if(!isCurrent){
+      chip.addEventListener('click', ()=> switchToMailbox(mb));
+    }
+    els.recentChips.appendChild(chip);
+  });
+
+  // "+" tab — jump back to the create form for another address without
+  // touching the ones already open. Acts like opening a new browser tab.
+  const addChip = document.createElement('div');
+  addChip.className = 'recent-chip add-tab-chip';
+  addChip.innerHTML = `<span class="rc-add-icon">＋</span><span class="rc-status">New address</span>`;
+  addChip.addEventListener('click', showCreateTab);
+  els.recentChips.appendChild(addChip);
+}
+
+function showCreateTab(){
+  clearInterval(pollTimer);
+  clearInterval(countdownTimer);
+  mailbox = null;
+  els.mailboxActive.classList.remove('show');
+  els.createPanel.classList.remove('hide');
+  els.aliasInput.value = '';
+  els.qrBox.classList.remove('show');
+  renderRecentMailboxes();
+}
+
+async function switchToMailbox(mb){
+  try{
+    const res = await fetch(`${BASE_URL}/mailbox/${encodeURIComponent(mb.address)}`, { headers: apiHeaders() });
+    const data = await res.json();
+    if(!res.ok || !data.success){
+      toast('That address is gone — it either expired or was burned', 'error');
+      recentMailboxes = recentMailboxes.filter(m => m.address !== mb.address);
+      renderRecentMailboxes();
+      return;
+    }
+    mailbox = { address: mb.address, expires_at: mb.expires_at, ttl_seconds: mb.ttl_seconds };
+    knownMessageIds = new Set();
+    activateMailboxUI();
+    renderMessages(data.messages || []);
+    toast(`Switched to ${mb.address}`, 'info');
+  }catch(err){
+    toast('Could not load that mailbox right now', 'error');
+  }
+}
+
+function activateMailboxUI(){
+  els.createPanel.classList.add('hide');
+  els.mailboxActive.classList.add('show');
+  els.addrText.textContent = mailbox.address;
+  els.qrBox.classList.remove('show');
+  els.qrCanvas.innerHTML = '';
+  els.messages.innerHTML = '<div class="empty"><span class="icon">📭</span>Inbox is empty — waiting for mail</div>';
+  els.msgCount.textContent = '';
+  startPolling();
+  startCountdown();
+  renderRecentMailboxes();
+}
+
+async function copyTextToClipboard(text){
+  // Modern clipboard API only works in secure contexts (https, or localhost).
+  // Opening this file directly (file://) or over plain http counts as insecure,
+  // so we fall back to the old execCommand trick, which works almost everywhere.
+  if(navigator.clipboard && window.isSecureContext){
+    try{
+      await navigator.clipboard.writeText(text);
+      return true;
+    }catch(e){ /* fall through to legacy method */ }
+  }
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  }catch(e){
+    return false;
+  }
+}
+
+els.copyBtn.addEventListener('click', async ()=>{
+  if(!mailbox) return;
+  const ok = await copyTextToClipboard(mailbox.address);
+  if(ok){
+    toast('Address copied to clipboard', 'success');
+  } else {
+    toast('Auto-copy blocked by browser — tap the address to select it', 'error');
+    selectAddressText();
+  }
+});
+
+function selectAddressText(){
+  const node = els.addrText;
+  if(!node || !window.getSelection) return;
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+els.addrText.addEventListener('click', selectAddressText);
+
+els.qrBtn.addEventListener('click', ()=>{
+  if(!mailbox) return;
+  const showing = els.qrBox.classList.toggle('show');
+  if(showing && !els.qrCanvas.hasChildNodes()){
+    new QRCode(els.qrCanvas, {
+      text: mailbox.address,
+      width: 160,
+      height: 160,
+      colorDark: '#14161a',
+      colorLight: '#ffffff'
+    });
+  }
+});
+
+els.burnBtn.addEventListener('click', async ()=>{
+  if(!mailbox) return;
+  els.burnBtn.classList.remove('shake');
+  void els.burnBtn.offsetWidth;
+  els.burnBtn.classList.add('shake');
+  setTimeout(()=> els.burnBtn.classList.remove('shake'), 420);
+
+  const confirmed = await confirmDialog(
+    'Burn this address?',
+    `${mailbox.address} and every message in it will be permanently deleted. This can't be undone.`,
+    'OK, burn it'
+  );
+  if(!confirmed) return;
+
+  els.burnBtn.disabled = true;
+  const original = els.burnBtn.innerHTML;
+  els.burnBtn.innerHTML = '<span class="spinner"></span> Burning…';
+  try{
+    await fetch(`${BASE_URL}/mailbox/${encodeURIComponent(mailbox.address)}`, {
+      method: 'DELETE',
+      headers: apiHeaders()
+    });
+  }catch(e){ /* ignore */ }
+  clearInterval(pollTimer);
+  clearInterval(countdownTimer);
+  recentMailboxes = recentMailboxes.filter(m => m.address !== mailbox.address);
+  mailbox = null;
+  els.mailboxActive.classList.remove('show');
+  els.createPanel.classList.remove('hide');
+  els.aliasInput.value = '';
+  els.burnBtn.disabled = false;
+  els.burnBtn.innerHTML = original;
+  renderRecentMailboxes();
+  toast('Mailbox destroyed', 'info');
+});
+
+function startCountdown(){
+  clearInterval(countdownTimer);
+  const total = mailbox.ttl_seconds || (mailbox.expires_at - mailbox.created_at) || 3600;
+  countdownTimer = setInterval(()=>{
+    if(!mailbox){ return; }
+    const now = Math.floor(Date.now()/1000);
+    const remaining = mailbox.expires_at - now;
+    if(remaining <= 0){
+      els.ringLabel.textContent = '0m';
+      els.ringFg.style.stroke = 'var(--danger)';
+      toast('This address has expired', 'error');
+      clearInterval(countdownTimer);
+      clearInterval(pollTimer);
+      return;
+    }
+    const frac = Math.max(0, Math.min(1, remaining/total));
+    els.ringFg.setAttribute('stroke-dasharray', RING_CIRC);
+    els.ringFg.setAttribute('stroke-dashoffset', RING_CIRC * (1 - frac));
+    const h = Math.floor(remaining/3600);
+    const m = Math.floor((remaining%3600)/60);
+    els.ringLabel.textContent = h > 0 ? `${h}h` : `${m}m`;
+  }, 1000);
+}
+
+function startPolling(){
+  clearInterval(pollTimer);
+  fetchInbox();
+  pollTimer = setInterval(fetchInbox, 5000);
+}
+
+async function fetchInbox(){
+  if(!mailbox) return;
+  try{
+    const res = await fetch(`${BASE_URL}/mailbox/${encodeURIComponent(mailbox.address)}`, {
+      headers: apiHeaders()
+    });
+    const data = await res.json();
+    if(!res.ok || !data.success){
+      if(res.status === 404){
+        toast('This mailbox no longer exists', 'error');
+        clearInterval(pollTimer);
+      }
+      return;
+    }
+    const messages = data.messages || [];
+    const newOnes = messages.filter(m => !knownMessageIds.has(m.id));
+    if(newOnes.length && knownMessageIds.size > 0){
+      toast(`${newOnes.length} new mail arrived`, 'success');
+    }
+    renderMessages(messages);
+  }catch(err){ /* silent on transient errors */ }
+}
+
+function renderMessages(messages){
+  els.msgCount.textContent = messages.length ? `${messages.length}` : '';
+  if(messages.length === 0){
+    els.messages.innerHTML = '<div class="empty"><span class="icon">📭</span>Inbox is empty — waiting for mail</div>';
+    return;
+  }
+  const sorted = [...messages].sort((a,b)=> (b.received_at||0) - (a.received_at||0));
+  els.messages.innerHTML = '';
+  sorted.forEach((m, i)=>{
+    const isNew = !knownMessageIds.has(m.id);
+    knownMessageIds.add(m.id);
+    const div = document.createElement('div');
+    div.className = 'glass msg';
+    div.style.animationDelay = (i*0.04) + 's';
+    div.innerHTML = `
+      <div class="msg-top">
+        <span class="msg-sender">${isNew ? '<span class="unread-dot"></span>' : ''}${escapeHtml(m.sender || 'Unknown sender')}</span>
+        <span class="msg-time">${formatTime(m.received_at)}</span>
+      </div>
+      <div class="msg-subject">${escapeHtml(m.subject || '(no subject)')}</div>
+    `;
+    div.addEventListener('click', ()=> openMessage(m.id));
+    els.messages.appendChild(div);
+  });
+}
+
+// The docs don't pin down the exact field name the message body comes back
+// under, so we check every plausible key rather than betting on just one.
+function extractBody(msg){
+  const htmlKeys = ['html', 'html_body', 'body_html', 'htmlBody', 'bodyHtml', 'contentHtml', 'content_html'];
+  const textKeys = ['text', 'text_body', 'body_text', 'textBody', 'bodyText', 'contentText', 'content_text', 'plain', 'body', 'content', 'message_body', 'raw_text', 'raw', 'eml', 'source'];
+  for(const key of htmlKeys){
+    if(typeof msg[key] === 'string' && msg[key].trim()) return { type: 'html', value: msg[key] };
+  }
+  for(const key of textKeys){
+    if(typeof msg[key] === 'string' && msg[key].trim()) return { type: 'text', value: msg[key] };
+  }
+  return null;
+}
+
+function decodeQuotedPrintable(str){
+  return str.replace(/=\r?\n/g, '').replace(/=([A-Fa-f0-9]{2})/g, (m, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+function decodePartBody(body, encoding){
+  const enc = (encoding || '').toLowerCase();
+  if(enc === 'base64'){
+    try{ return decodeURIComponent(escape(atob(body.replace(/\s/g, '')))); }
+    catch(e){ try{ return atob(body.replace(/\s/g, '')); }catch(e2){ return body; } }
+  }
+  if(enc === 'quoted-printable') return decodeQuotedPrintable(body);
+  return body;
+}
+
+// This API sometimes returns the full raw RFC822 source (headers + MIME),
+// and sometimes just the MIME body with the outer headers already stripped
+// off — so instead of relying on an outer "Content-Type: multipart" header
+// being present, we scan the text itself for a repeated "--boundarytoken"
+// marker and split on that directly. Works either way.
+function findBoundaryToken(text){
+  const matches = text.match(/^--([A-Za-z0-9'()+_,\-.\/:=?]{8,100})\s*$/gm);
+  if(!matches || matches.length < 2) return null;
+  // strip the leading "--" to get the raw token
+  const token = matches[0].replace(/^--/, '').trim();
+  return token;
+}
+
+function extractMimeContent(raw){
+  const text = raw.replace(/\r\n/g, '\n');
+  const boundary = findBoundaryToken(text);
+
+  if(!boundary){
+    // No multipart boundary found — treat as a single part (with or without headers).
+    const headerEnd = text.indexOf('\n\n');
+    if(headerEnd === -1) return { type: 'text', value: text.trim() };
+    const headerBlock = text.slice(0, headerEnd);
+    let body = text.slice(headerEnd + 2).trim();
+    if(!/^Content-Type:/im.test(headerBlock)) return { type: 'text', value: text.trim() };
+    const ctMatch = headerBlock.match(/Content-Type:\s*([^\n;]+)/i);
+    const type = ctMatch ? ctMatch[1].trim().toLowerCase() : '';
+    const encMatch = headerBlock.match(/Content-Transfer-Encoding:\s*([^\n]+)/i);
+    body = decodePartBody(body, encMatch ? encMatch[1].trim() : '');
+    return type.includes('html') ? { type: 'html', value: body } : { type: 'text', value: body };
+  }
+
+  const escaped = boundary.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parts = text.split(new RegExp('--' + escaped + '(?:--)?'));
+  let htmlPart = null, textPart = null;
+
+  for(const part of parts){
+    const trimmed = part.trim();
+    if(!trimmed) continue;
+    const headerEnd = part.indexOf('\n\n');
+    if(headerEnd === -1) continue;
+    const headerBlock = part.slice(0, headerEnd);
+    if(!/Content-Type:/i.test(headerBlock)) continue; // skip preamble/epilogue/leading headers junk
+    let body = part.slice(headerEnd + 2).trim();
+    const typeMatch = headerBlock.match(/Content-Type:\s*([^\n;]+)/i);
+    const type = typeMatch ? typeMatch[1].trim().toLowerCase() : '';
+    const encMatch = headerBlock.match(/Content-Transfer-Encoding:\s*([^\n]+)/i);
+    const enc = encMatch ? encMatch[1].trim() : '';
+
+    if(/multipart/i.test(type)){
+      const nested = extractMimeContent(headerBlock + '\n\n' + body);
+      if(nested){
+        if(nested.type === 'html' && !htmlPart) htmlPart = nested.value;
+        if(nested.type === 'text' && !textPart) textPart = nested.value;
+      }
+      continue;
+    }
+    body = decodePartBody(body, enc);
+    if(type.includes('text/html') && !htmlPart) htmlPart = body;
+    else if(type.includes('text/plain') && !textPart) textPart = body;
+  }
+  if(htmlPart) return { type: 'html', value: htmlPart };
+  if(textPart) return { type: 'text', value: textPart };
+  return null;
+}
+
+// Any string that contains a "Content-Type: text/..." declaration or a
+// repeated boundary marker is MIME source, not clean content — route it
+// through the parser regardless of whether outer headers are present.
+function looksLikeMimeSource(str){
+  return /Content-Type:\s*text\/(plain|html)/i.test(str) || !!findBoundaryToken(str.replace(/\r\n/g, '\n'));
+}
+
+async function openMessage(id){
+  els.modalSubject.textContent = 'Loading…';
+  els.modalMeta.textContent = '';
+  els.modalBody.textContent = '';
+  els.overlay.classList.add('show');
+  try{
+    const res = await fetch(`${BASE_URL}/message/${encodeURIComponent(id)}`, { headers: apiHeaders() });
+    const data = await res.json();
+    if(!res.ok) throw new Error((typeof data.error === 'string' && data.error) || `Request failed (${res.status})`);
+
+    const msg = (data.message && typeof data.message === 'object') ? data.message
+              : (data.data && typeof data.data === 'object') ? data.data
+              : data;
+
+    console.log('TampMail message payload:', msg);
+
+    els.modalSubject.textContent = msg.subject || '(no subject)';
+    els.modalMeta.textContent = `${msg.sender || msg.from || 'unknown'} → ${msg.recipient || msg.to || mailbox.address} · ${formatTime(msg.received_at || msg.date)}`;
+
+// Force every rendered email into the same dark, glassy reading pane with
+// pure white text — regardless of whatever colors the email itself set.
+// Consistent look across every mail, and never invisible against the theme.
+function buildSafeHtmlDoc(html){
+  const styleBlock = `<style>
+    :root{ color-scheme: dark; }
+    html, body{
+      background: transparent;
+      color: #ffffff;
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      word-break: break-word;
+    }
+    *{ color: #ffffff !important; border-color: rgba(255,255,255,0.25) !important; }
+    a{ color: #9fc2ff !important; text-decoration: underline; }
+    img{ max-width: 100%; height: auto; }
+  </style>`;
+  if(/<html[\s>]/i.test(html)){
+    if(/<head[\s>]/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${styleBlock}`);
+    return html.replace(/<html([^>]*)>/i, `<html$1><head>${styleBlock}</head>`);
+  }
+  return `<!DOCTYPE html><html><head><meta charset="utf-8">${styleBlock}</head><body>${html}</body></html>`;
+}
+
+    let body = extractBody(msg);
+    if(body && looksLikeMimeSource(body.value)){
+      const parsed = extractMimeContent(body.value);
+      if(parsed) body = parsed;
+    }
+
+    if(body && body.type === 'html'){
+      const iframe = document.createElement('iframe');
+      iframe.sandbox = '';
+      iframe.style.background = 'transparent';
+      iframe.setAttribute('allowtransparency', 'true');
+      els.modalBody.innerHTML = '';
+      els.modalBody.appendChild(iframe);
+      iframe.srcdoc = buildSafeHtmlDoc(body.value);
+    } else if(body){
+      els.modalBody.textContent = body.value;
+    } else {
+      els.modalBody.innerHTML =
+        '<div style="font-family:var(--mono); font-size:11.5px; opacity:0.75; margin-bottom:10px;">Could not find a recognized body field in the API response. Raw payload:</div>' +
+        `<pre style="font-family:var(--mono); font-size:11.5px; white-space:pre-wrap; word-break:break-word; margin:0;">${escapeHtml(JSON.stringify(msg, null, 2))}</pre>`;
+    }
+  }catch(err){
+    els.modalSubject.textContent = 'Could not load message';
+    els.modalBody.textContent = err.message;
+  }
+}
+function closeModal(){ els.overlay.classList.remove('show'); }
+els.modalClose.addEventListener('click', closeModal);
+els.overlay.addEventListener('click', (e)=>{ if(e.target === els.overlay) closeModal(); });
+
+const infoOverlay = document.getElementById('infoOverlay');
+const infoBtn = document.getElementById('infoBtn');
+const infoClose = document.getElementById('infoClose');
+infoBtn.addEventListener('click', ()=> infoOverlay.classList.add('show'));
+infoClose.addEventListener('click', ()=> infoOverlay.classList.remove('show'));
+infoOverlay.addEventListener('click', (e)=>{ if(e.target === infoOverlay) infoOverlay.classList.remove('show'); });
+document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') infoOverlay.classList.remove('show'); });
+document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') closeModal(); });
+els.refreshBtn.addEventListener('click', ()=>{
+  fetchInbox();
+  toast('Refreshed', 'info');
+  els.refreshBtn.classList.remove('spinning');
+  void els.refreshBtn.offsetWidth;
+  els.refreshBtn.classList.add('spinning');
+  setTimeout(()=> els.refreshBtn.classList.remove('spinning'), 550);
+});
+
+function formatTime(ts){
+  if(!ts) return '';
+  return new Date(ts*1000).toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit'});
+}
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+/* ---------------- Bow & arrow loader ---------------- */
+function startLoader(){
+  const pctEl = document.getElementById('loaderPct');
+  const labelEl = document.getElementById('loaderLabel');
+  const loaderEl = document.getElementById('loader');
+  const arrowGroup = document.getElementById('arrowGroup');
+  const balloonGroup = document.getElementById('balloonGroup');
+  const bowGroup = document.getElementById('bowGroup');
+  const confetti = document.querySelectorAll('.confetti');
+  const mainWrap = document.getElementById('mainWrap');
+  const MAX_TRANSLATE = 256;
+  let progress = 0;
+
+  const timer = setInterval(()=>{
+    progress += Math.random() * 9 + 5;
+
+    if(progress >= 100){
+      progress = 100;
+      clearInterval(timer);
+      arrowGroup.setAttribute('transform', `translate(${MAX_TRANSLATE},0)`);
+      pctEl.textContent = '100%';
+      labelEl.textContent = 'Bullseye!';
+      bowGroup.classList.add('recoil');
+      balloonGroup.classList.add('pop');
+      confetti.forEach(c => c.classList.add('burst'));
+
+      setTimeout(()=>{
+        loaderEl.classList.add('fade-out');
+        mainWrap.classList.add('loaded');
+        setTimeout(()=>{ loaderEl.style.display = 'none'; }, 550);
+      }, 450);
+      return;
+    }
+
+    arrowGroup.setAttribute('transform', `translate(${(progress/100) * MAX_TRANSLATE},0)`);
+    pctEl.textContent = Math.floor(progress) + '%';
+  }, 90);
+}
+startLoader();
+
+/* ---------------- Developer credit: speak then redirect ---------------- */
+const devCredit = document.getElementById('devCredit');
+if(devCredit){
+  let devRedirected = false;
+  devCredit.addEventListener('click', function(e){
+    e.preventDefault();
+    const url = this.href;
+    const goToInstagram = () => {
+      if(devRedirected) return;
+      devRedirected = true;
+      window.location.href = url;
+    };
+    if('speechSynthesis' in window){
+      try{
+        speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance('Thank you, follow me on Instagram, at Raj underscore o p underscore 360');
+        utter.rate = 1;
+        utter.onend = goToInstagram;
+        utter.onerror = goToInstagram;
+        speechSynthesis.speak(utter);
+        setTimeout(goToInstagram, 4500); // safety net in case onend never fires
+      }catch(err){
+        goToInstagram();
+      }
+    } else {
+      goToInstagram();
+    }
+  });
+}
+</script>
+</body>
+</html>
