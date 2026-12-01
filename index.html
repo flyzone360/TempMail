@@ -1507,6 +1507,7 @@ function readBody(msg){
   return {type:HTML_RE.test(v)?'html':'text',value:v};
 }
 function safeDoc(h){
+  h=h.replace(/prefers-color-scheme\s*:\s*dark/gi,'prefers-color-scheme:disabled');
   const css='<base target="_blank"><meta name="color-scheme" content="light"><style>:root{color-scheme:light}html,body{background:#fff;color:#111;margin:0;word-break:break-word}body{padding:8px}img{max-width:100%;height:auto}a{color:#1a5fd0}</style>';
   if(/<head[\s>]/i.test(h)) return h.replace(/<head([^>]*)>/i,'<head$1>'+css);
   if(/<html[\s>]/i.test(h)) return h.replace(/<html([^>]*)>/i,'<html$1><head>'+css+'</head>');
