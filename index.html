@@ -1507,7 +1507,7 @@ function readBody(msg){
   return {type:HTML_RE.test(v)?'html':'text',value:v};
 }
 function safeDoc(h){
-  const css='<base target="_blank"><style>:root{color-scheme:dark}html,body{background:transparent;color:#fff;margin:0;padding:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;word-break:break-word}*{color:#fff!important;border-color:rgba(255,255,255,.25)!important}a{color:#9fc2ff!important;text-decoration:underline}img{max-width:100%;height:auto}</style>';
+  const css='<base target="_blank"><meta name="color-scheme" content="light"><style>:root{color-scheme:light}html,body{background:#fff;color:#111;margin:0;word-break:break-word}body{padding:8px}img{max-width:100%;height:auto}a{color:#1a5fd0}</style>';
   if(/<head[\s>]/i.test(h)) return h.replace(/<head([^>]*)>/i,'<head$1>'+css);
   if(/<html[\s>]/i.test(h)) return h.replace(/<html([^>]*)>/i,'<html$1><head>'+css+'</head>');
   return '<!DOCTYPE html><html><head><meta charset="utf-8">'+css+'</head><body>'+h+'</body></html>';
@@ -1532,7 +1532,7 @@ openMessage=async function(id){
     if(b&&b.type==='html'){
       const f=document.createElement('iframe');
       f.sandbox='allow-same-origin allow-popups allow-popups-to-escape-sandbox';
-      f.style.background='transparent'; f.setAttribute('allowtransparency','true');
+      f.style.background='#fff'; f.style.colorScheme='light';
       f.onload=()=>{ try{ f.style.height=(f.contentDocument.documentElement.scrollHeight+8)+'px'; }catch(e){} };
       els.modalBody.innerHTML=''; els.modalBody.appendChild(f); f.srcdoc=safeDoc(b.value);
     }else if(b){ els.modalBody.textContent=b.value; }
