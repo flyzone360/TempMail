@@ -489,6 +489,19 @@
 .modal .modal-body iframe{height:320px}
 @media (max-width:400px){.brand h1{font-size:15px}.brand{gap:7px}.status-pill{padding:4px 7px}}
 </style>
+<style>
+.topnav{display:flex;gap:10px;margin:-14px 0 20px}.topnav .btn{flex:1}
+.tap{width:30px;height:30px;overflow:visible}.tap .hand{animation:tap 1.6s ease-in-out infinite}
+@keyframes tap{0%,100%{transform:translate(2px,3px)}45%{transform:translate(0,0)}}
+@media (prefers-reduced-motion:reduce){.tap .hand{animation:none}}
+.in{width:100%;padding:13px;border-radius:12px;border:1px solid var(--divider);background:var(--glass-strong);color:var(--text);font:15px var(--mono);margin:8px 0;outline:none}
+.in:focus{border-color:var(--accent-a)}textarea.in{min-height:96px;resize:vertical}
+.pad{padding:18px;margin-bottom:14px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.topnav .btn,.otp-copy,.otp-row .dim{white-space:nowrap}
+.code{font:700 22px var(--mono);letter-spacing:.1em;margin:6px 0 10px}
+.ghead{font-size:16px;margin:20px 4px 10px}.dim{color:var(--text-dim);font-size:13px}
+.amail{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--divider);padding:10px 0;color:var(--text);cursor:pointer;font:13px var(--font)}
+</style>
 </head>
 <body>
 <div class="bg"></div>
@@ -559,6 +572,11 @@
     </div>
   </header>
 
+<nav class="topnav">
+ <button class="btn btn-ghost" id="joinBtn"><svg class="tap" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="2" width="25" height="11" rx="4" stroke="#5e8bff"/><path d="M6 7.500h.1M11 7.500h.1M21 7.500h.1" stroke="#a86bff" stroke-width="3"/><g class="hand"><path transform="translate(10 9) scale(.95)" d="M22 14a8 8 0 0 1-8 8M18 11v-1a2 2 0 0 0-4 0M14 10V9a2 2 0 0 0-4 0v1M10 9.500V4a2 2 0 0 0-4 0v10M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.500-.9-6-2.300l-3.600-3.600a2 2 0 0 1 2.800-2.800L7 15"/></g></svg>Team code</button>
+ <button class="btn btn-ghost" id="adminBtn">🔐 Admin</button>
+</nav>
+<div id="homeView">
   <div class="glass panel create-panel" id="createPanel">
     <label class="field-label">Choose your address</label>
     <div class="alias-row" id="aliasRow">
@@ -629,6 +647,9 @@
     <div class="empty"><span class="icon">📭</span>Create an address to start receiving mail</div>
   </div>
 
+</div>
+<div id="teamView" hidden></div>
+<div id="adminView" hidden></div>
   <footer>
     Built on the TampMail API · inbox auto-refreshes every 5s<br>
     Developed by <a href="https://www.instagram.com/raj_op_360/" class="dev-credit" id="devCredit">@Raj_op_360</a>
@@ -674,6 +695,11 @@
   </div>
 </div>
 
+<div class="overlay" id="askOverlay"><div class="glass modal" style="max-width:380px">
+ <h3 id="askTitle"></h3><div class="dim" id="askHint"></div>
+ <input class="in" id="askInput" autocomplete="off" spellcheck="false">
+ <div class="confirm-actions"><button class="btn btn-ghost" id="askCancel">Cancel</button><button class="btn btn-primary" id="askOk"></button></div>
+</div></div>
 <div class="toasts" id="toasts"></div>
 
 <script>
@@ -1521,14 +1547,14 @@ async function getDetail(id){
   const msg=(data.message&&typeof data.message==='object')?data.message:(data.data&&typeof data.data==='object')?data.data:data;
   detail.set(id,msg); return msg;
 }
-openMessage=async function(id){
+openMessage=async function(id,to){
   els.modalSubject.textContent='Loading…'; els.modalMeta.textContent=''; els.modalBody.textContent='';
   els.overlay.classList.add('show');
   try{
     const msg=await getDetail(id);
-    if(mailbox){ bag('read',mailbox.address)[id]=1; save(); renderMessages(curMsgs); }
+    if(mailbox&&curMsgs.some(m=>m.id===id)){ bag('read',mailbox.address)[id]=1; save(); renderMessages(curMsgs); }
     els.modalSubject.textContent=msg.subject||'(no subject)';
-    els.modalMeta.textContent=`${msg.sender||msg.from||'unknown'} → ${msg.recipient||msg.to||(mailbox&&mailbox.address)} · ${formatTime(msg.received_at||msg.date)}`;
+    els.modalMeta.textContent=`${msg.sender||msg.from||'unknown'} → ${msg.recipient||msg.to||to||(mailbox&&mailbox.address)} · ${formatTime(msg.received_at||msg.date)}`;
     const b=readBody(msg);
     if(b&&b.type==='html'){
       const f=document.createElement('iframe');
@@ -1649,5 +1675,268 @@ try{
 }catch(e){}
 
 </script>
+<script>
+/* ===== Admin portal + Team codes ===== */
+const FB='https://museaccount-default-rtdb.firebaseio.com/postbox';
+const PASS_CHECK='d983cd85f4c61ce364ae07271ec417df3e64a1182c885cd5d7ff04f41f52c713';
+function sha256(s){
+  const K=[],H=[],P=[],f=x=>((x-Math.floor(x))*4294967296)|0,r=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let n=2;K.length<64;n++) if(P.every(p=>n%p)){P.push(n);if(H.length<8)H.push(f(Math.sqrt(n)));K.push(f(Math.cbrt(n)));}
+  const b=[...new TextEncoder().encode(s)],len=b.length*8;
+  b.push(128);while(b.length%64!==56)b.push(0);
+  for(let i=7;i>=0;i--)b.push(Math.floor(len/2**(8*i))&255);
+  for(let i=0;i<b.length;i+=64){
+    const w=[];
+    for(let t=0;t<64;t++)w[t]=t<16?(b[i+4*t]<<24|b[i+4*t+1]<<16|b[i+4*t+2]<<8|b[i+4*t+3]):((r(w[t-2],17)^r(w[t-2],19)^(w[t-2]>>>10))+w[t-7]+(r(w[t-15],7)^r(w[t-15],18)^(w[t-15]>>>3))+w[t-16])|0;
+    let [a,c,d,e,g,h,j,k]=H;
+    for(let t=0;t<64;t++){
+      const x=(k+(r(g,6)^r(g,11)^r(g,25))+((g&h)^(~g&j))+K[t]+w[t])|0;
+      const y=((r(a,2)^r(a,13)^r(a,22))+((a&c)^(a&d)^(c&d)))|0;
+      k=j;j=h;h=g;g=(e+x)|0;e=d;d=c;c=a;a=(x+y)|0;
+    }
+    [a,c,d,e,g,h,j,k].forEach((v,n)=>H[n]=(H[n]+v)|0);
+  }
+  return H.map(v=>(v>>>0).toString(16).padStart(8,'0')).join('');
+}
+const esc=s=>escapeHtml(String(s??'')).replace(/"/g,'&quot;');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function timed(url,opt={}){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
+  try{return await fetch(url,{...opt,signal:c.signal});}finally{clearTimeout(t);}
+}
+async function fb(path,method='GET',body){
+  let r;
+  try{r=await timed(`${FB}${path}.json`,{method,cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});}
+  catch(e){throw new Error('Database not reachable. Check your internet.');}
+  if(r.status===401||r.status===403) throw new Error('Firebase permission denied. Database rules need to be set.');
+  if(!r.ok) throw new Error('Database error '+r.status);
+  return r.json();
+}
+/* Data from the database is cleaned before use */
+function clean(t){
+  if(!t||typeof t!=='object') return null;
+  const groups=Object.values(t.groups||{}).filter(Boolean).map(g=>({name:String(g.name||'Group'),aliases:Object.values(g.aliases||{}).filter(a=>typeof a==='string'&&validAlias(a))})).filter(g=>g.aliases.length);
+  return {name:String(t.name||'Team'),groups};
+}
+const fmtCode=s=>{const c=s.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);return c.length>4?c.slice(0,4)+'-'+c.slice(4):c;};
+
+function view(name){
+  el('homeView').hidden=name!=='home'; el('teamView').hidden=name!=='team'; el('adminView').hidden=name!=='admin';
+  if(name!=='team'){run++;}
+  if(name==='home'){ if(mailbox) startPolling(); } else clearInterval(pollTimer);
+  scrollTo(0,0);
+}
+
+/* small input dialog; onOk returns an error text or nothing */
+let askHandler=null;
+function ask(title,hint,type,okText,onOk,value=''){
+  el('askTitle').textContent=title; el('askHint').textContent=hint; el('askOk').textContent=okText;
+  const i=el('askInput'); i.type=type; i.value=value; i.inputMode=type==='password'?'numeric':'text';
+  askHandler=onOk; el('askOverlay').classList.add('show'); setTimeout(()=>i.focus(),60);
+}
+function closeAsk(){askHandler=null;el('askOverlay').classList.remove('show');}
+async function submitAsk(){
+  const h=askHandler,b=el('askOk'); if(!h||b.disabled) return;
+  const label=b.textContent; b.disabled=true; b.innerHTML='<span class="spinner"></span> Loading…';
+  let err; try{err=await h(el('askInput').value.trim(),()=>askHandler===h);}catch(e){err=e.message;}
+  b.disabled=false; b.textContent=label;
+  if(askHandler!==h) return;
+  if(err) el('askHint').textContent=err; else closeAsk();
+}
+el('askOk').onclick=submitAsk; el('askCancel').onclick=closeAsk;
+el('askInput').onkeydown=e=>{if(e.key==='Enter')submitAsk();if(e.key==='Escape')closeAsk();};
+
+/* ---------- Team (user) view ---------- */
+let team=null,run=0,boxes={},fromAdmin=false,limited=false;
+const otpCache=new Map();
+async function join(input,stillOpen=()=>true,preview=false){
+  const code=fmtCode((input.match(/team=([\w-]+)/i)||[0,input])[1]);
+  if(code.length!==9) return 'Enter the full 8-character code.';
+  const t=clean(await fb('/teams/'+code));
+  if(!stillOpen()) return;
+  if(!t) return 'No team found for this code.';
+  team={code,...t}; boxes={}; fromAdmin=preview;
+  if(!preview) try{localStorage.setItem('postbox_team',code);}catch(e){}
+  view('team'); renderTeam(); loop(++run);
+}
+function leaveTeam(){
+  if(fromAdmin){view('admin');adminList();return;}
+  try{localStorage.removeItem('postbox_team');}catch(e){}
+  view('home');
+}
+function renderTeam(){
+  el('teamView').innerHTML=`<div class="glass pad row"><div class="grow"><b>${esc(team.name)}</b><div class="dim">${esc(team.code)}. Codes and mail update live.</div></div><button class="btn btn-ghost btn-sm" data-act="leave">${fromAdmin?'Back':'Leave team'}</button></div>`+
+  team.groups.map((g,i)=>`<h2 class="ghead">${i+1}. ${esc(g.name)}</h2>`+g.aliases.map((a,n)=>`<div class="glass pad" data-alias="${esc(a)}"></div>`).join('')).join('');
+  team.groups.forEach(g=>g.aliases.forEach(paint));
+}
+function paint(a){
+  const card=el('teamView').querySelector(`[data-alias="${a}"]`); if(!card) return;
+  const b=boxes[a]||{msgs:[]},addr=a+'@'+DOMAIN;
+  const n=team.groups.flatMap(g=>g.aliases).indexOf(a)+1;
+  const status=b.error?esc(b.error):b.ready?'Waiting for OTP':'<span class="spinner"></span> Loading…';
+  const html=`<div class="row"><b>${n}.</b><span class="grow">${esc(addr)}</span><button class="btn btn-ghost btn-sm" data-copy="${esc(addr)}">Copy</button></div>`+
+   (b.otp?`<div class="otp-row" style="margin-top:10px"><span class="otp-code">${esc(b.otp)}</span><span class="dim">${formatTime(b.otpAt)}</span><button class="btn btn-primary btn-sm otp-copy" data-copy="${esc(b.otp)}">Copy OTP</button></div>`:'')+
+   (b.error||!b.otp?`<div class="dim" style="margin-top:8px">${status}</div>`:'')+
+   (b.msgs.length?`<button class="amail" data-toggle="${esc(a)}">${b.open?'Hide':'Show'} mail (${b.msgs.length})</button>`:'')+
+   (b.open?b.msgs.map(m=>`<button class="amail" data-msg="${esc(m.id)}" data-to="${esc(addr)}"><b>${esc(m.subject||'(no subject)')}</b><br><span class="dim">${esc(m.sender||'Unknown')}, ${formatTime(m.received_at)}</span></button>`).join(''):'');
+  if(card._h!==html){card._h=html;card.innerHTML=html;}
+}
+async function mailApi(path,opt={}){
+  const r=await timed(BASE_URL+path,{headers:apiHeaders(),...opt});
+  if(r.status===429) limited=true;
+  return {r,d:await r.json().catch(()=>({}))};
+}
+async function pollAlias(a,my){
+  const b=boxes[a]=boxes[a]||{msgs:[],seen:new Set()};
+  const path='/mailbox/'+encodeURIComponent(a+'@'+DOMAIN);
+  try{
+    let {r,d}=await mailApi(path);
+    if(my!==run) return;
+    if(r.status===404||r.status===410){
+      const c=await mailApi('/mailbox',{method:'POST',body:JSON.stringify({domain:DOMAIN,ttl:86400,username:a})});
+      if(!c.r.ok&&c.r.status!==409) throw new Error(c.d.error||'Could not activate ('+c.r.status+')');
+      ({r,d}=await mailApi(path));
+    }
+    if(!r.ok||!d.success) throw new Error(r.status===429?'Too many requests, retrying soon':'Mail server error '+r.status);
+    const msgs=[...(d.messages||[])].sort((x,y)=>(y.received_at||0)-(x.received_at||0));
+    const fresh=msgs.filter(m=>!b.seen.has(m.id));
+    let otp='',at=0;
+    for(const m of msgs.slice(0,5)){
+      if(!otpCache.has(m.id)){
+        try{const x=await getDetail(m.id),body=readBody(x);
+          otpCache.set(m.id,findOtp((m.subject||'')+'\n'+(body?(body.type==='html'?htmlToText(body.value):body.value):'')));
+        }catch(e){continue;}
+      }
+      if(otpCache.get(m.id)){otp=otpCache.get(m.id);at=m.received_at;break;}
+    }
+    if(my!==run) return;
+    fresh.forEach(m=>b.seen.add(m.id));
+    if(b.ready&&fresh.length){toast('New mail on '+a,'success');ring();}
+    Object.assign(b,{msgs,otp,otpAt:at,ready:true,error:''}); setStatus(true);
+  }catch(e){ b.error=e.name==='AbortError'||e.name==='TypeError'?'Network problem, retrying':e.message; }
+  if(my===run) paint(a);
+}
+async function loop(my){
+  while(my===run){
+    const list=team.groups.flatMap(g=>g.aliases); let i=0; limited=false;
+    await Promise.all([0,1,2].map(async()=>{while(my===run&&i<list.length) await pollAlias(list[i++],my);}));
+    await sleep(limited?20000:5000);
+    if(my!==run) return;
+    try{ /* pick up admin changes */
+      const t=clean(await fb('/teams/'+team.code));
+      if(my!==run) return;
+      if(!t){toast('This team code was removed by the admin','error');leaveTeam();return;}
+      if(JSON.stringify(t)!==JSON.stringify({name:team.name,groups:team.groups})){team={code:team.code,...t};renderTeam();}
+    }catch(e){}
+  }
+}
+el('teamView').onclick=async e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  if(t.dataset.act==='leave') leaveTeam();
+  else if(t.dataset.copy){const ok=await copyTextToClipboard(t.dataset.copy);toast(ok?'Copied':'Copy failed',ok?'success':'error');}
+  else if(t.dataset.toggle){const a=t.dataset.toggle;boxes[a].open=!boxes[a].open;paint(a);}
+  else if(t.dataset.msg){const m=Object.values(boxes).flatMap(b=>b.msgs).find(m=>String(m.id)===t.dataset.msg);if(m)openMessage(m.id,t.dataset.to);}
+};
+
+/* ---------- Admin ---------- */
+let adminKey=null,teams={},draft=null;
+async function adminList(){
+  const box=el('adminView'),key=adminKey; draft=null;
+  box.innerHTML='<div class="glass pad"><span class="spinner"></span> Loading…</div>';
+  let err='';
+  try{teams=await fb(`/admin/${key}/teams`)||{};}catch(e){err=e.message;teams={};}
+  if(draft||key!==adminKey) return;
+  box.innerHTML=`<div class="glass pad row"><b class="grow">Admin portal</b><button class="btn btn-ghost btn-sm" data-act="out">Lock</button></div>
+  <button class="btn btn-primary" data-act="new" style="margin-bottom:14px">Create team code</button>`+
+  (err?`<div class="glass pad">${esc(err)} <button class="btn btn-ghost btn-sm" data-act="retry">Retry</button></div>`:
+  Object.entries(teams).map(([code,raw])=>{const t=clean(raw);return `<div class="glass pad" data-code="${esc(code)}"><b>${esc(t.name)}</b><div class="code">${esc(code)}</div>
+   <div class="dim" style="margin-bottom:10px">${t.groups.length} groups, ${t.groups.reduce((n,g)=>n+g.aliases.length,0)} emails</div>
+   <div class="row">${['copy:Copy code','share:Share','view:View live','edit:Edit','del:Delete'].map(x=>{const[k,l]=x.split(':');return `<button class="btn btn-ghost btn-sm" data-act="${k}">${l}</button>`;}).join('')}</div></div>`;}).join('')||'<div class="glass pad dim">No team codes yet. Create your first one.</div>');
+}
+function editor(){
+  el('adminView').innerHTML=`<div class="glass pad"><b>${draft.code?'Edit team':'New team'}</b>
+  <input class="in" id="tName" maxlength="40" placeholder="Team name" value="${esc(draft.name)}">
+  ${draft.groups.map((g,i)=>`<div style="margin-top:14px"><div class="row"><input class="in grow gname" maxlength="30" placeholder="Group name" value="${esc(g.name)}"><button class="btn btn-ghost btn-sm" data-act="rm" data-i="${i}">Remove</button></div>
+  <textarea class="in galias" placeholder="One alias per line, e.g.&#10;raj-01&#10;raj-02">${esc(g.text)}</textarea>
+  <button class="btn btn-ghost btn-sm" data-act="rand" data-i="${i}">Add random alias</button></div>`).join('')}
+  <div class="row" style="margin:16px 0"><button class="btn btn-ghost btn-sm" data-act="addg">Add group</button><button class="btn btn-ghost btn-sm" data-act="retry">Cancel</button></div>
+  <button class="btn btn-primary" data-act="save">${draft.code?'Save changes':'Save and generate code'}</button></div>`;
+}
+function readDraft(){
+  draft.name=el('tName').value;
+  const names=el('adminView').querySelectorAll('.gname'),areas=el('adminView').querySelectorAll('.galias');
+  draft.groups=[...names].map((n,i)=>({name:n.value,text:areas[i].value}));
+}
+function newCode(){
+  const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  return fmtCode([...crypto.getRandomValues(new Uint32Array(8))].map(n=>A[n%A.length]).join(''));
+}
+async function saveTeam(btn){
+  readDraft();
+  const used=new Set(),groups=[];
+  for(const [i,g] of draft.groups.entries()){
+    const aliases=[];
+    for(let a of g.text.split(/[\s,]+/)){
+      a=a.toLowerCase().split('@')[0]; if(!a) continue;
+      if(!validAlias(a)) return toast(`"${a}" is not valid. Use 3–31 letters, numbers, . _ -`,'error');
+      if(!used.has(a)){used.add(a);aliases.push(a);}
+    }
+    if(aliases.length) groups.push({name:g.name.trim()||'Group '+(i+1),aliases});
+  }
+  if(!used.size) return toast('Add at least one alias','error');
+  if(used.size>30) return toast('Keep it to 30 emails per team','error');
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span> Saving…';
+  try{
+    let code=draft.code;
+    while(!code){const c=newCode();if(await fb('/teams/'+c)===null)code=c;}
+    const data={name:draft.name.trim()||'My team',groups};
+    await fb('','PATCH',{['teams/'+code]:data,[`admin/${adminKey}/teams/${code}`]:data});
+    toast('Saved. Team code: '+code,'success'); adminList();
+  }catch(e){toast(e.message,'error');btn.disabled=false;btn.textContent='Try again';}
+}
+el('adminView').onclick=async e=>{
+  const b=e.target.closest('button[data-act]'); if(!b) return;
+  const act=b.dataset.act,code=b.closest('[data-code]')?.dataset.code;
+  try{
+    if(act==='out'){adminKey=null;teams={};el('adminView').innerHTML='';view('home');}
+    else if(act==='retry') adminList();
+    else if(act==='new'){draft={code:null,name:'',groups:[{name:'Group 1',text:''}]};editor();}
+    else if(act==='edit'){const t=clean(teams[code]);draft={code,name:t.name,groups:t.groups.map(g=>({name:g.name,text:g.aliases.join('\n')}))};editor();}
+    else if(act==='addg'){readDraft();draft.groups.push({name:'Group '+(draft.groups.length+1),text:''});editor();}
+    else if(act==='rm'){readDraft();draft.groups.splice(+b.dataset.i,1);editor();}
+    else if(act==='rand'){const t=el('adminView').querySelectorAll('.galias')[+b.dataset.i];t.value=(t.value.trim()?t.value.trim()+'\n':'')+randomAlias();}
+    else if(act==='save') saveTeam(b);
+    else if(act==='copy'){const ok=await copyTextToClipboard(code);toast(ok?'Code copied':'Copy failed',ok?'success':'error');}
+    else if(act==='share'){
+      const text='Postbox team code: '+code+(location.protocol.startsWith('http')?'\n'+location.origin+location.pathname+'?team='+code:'');
+      if(navigator.share) await navigator.share({text}).catch(()=>{});
+      else toast(await copyTextToClipboard(text)?'Share text copied':'Copy failed','info');
+    }
+    else if(act==='view'){const err=await join(code,()=>adminKey!==null,true);if(err)toast(err,'error');}
+    else if(act==='del'){
+      if(!await confirmDialog('Delete this team code?',code+' will stop working for everyone.','Delete')) return;
+      await fb('','PATCH',{['teams/'+code]:null,[`admin/${adminKey}/teams/${code}`]:null});
+      toast('Deleted','info'); adminList();
+    }
+  }catch(err){toast(err.message,'error');}
+};
+el('adminBtn').onclick=()=>{
+  if(adminKey){view('admin');adminList();return;}
+  ask('Admin login','Enter the admin password.','password','Unlock',pw=>{
+    if(sha256('postbox-check:'+pw)!==PASS_CHECK) return 'Wrong password.';
+    adminKey=sha256('postbox-admin:'+pw); view('admin'); adminList();
+  });
+};
+el('joinBtn').onclick=()=>ask('Enter team code','Type the code that was shared with you.','text','Open team',join);
+
+/* restore / shared link */
+(async()=>{
+  const link=new URLSearchParams(location.search).get('team');
+  let saved=null; try{saved=localStorage.getItem('postbox_team');}catch(e){}
+  const code=link||saved; if(!code) return;
+  try{const err=await join(code,()=>!askHandler&&!adminKey);if(err)toast(err,'error');}catch(e){toast(e.message,'error');}
+})();
+</script>
+<script>/* One Tool Space: reports a finished action, nothing else */(()=>{const p=()=>window.parent!==window&&parent.postMessage({ots:'done'},'*');document.addEventListener('click',e=>{if(e.target.closest('#createBtn'))p()},true)})()</script>
 </body>
 </html>
