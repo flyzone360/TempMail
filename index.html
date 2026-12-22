@@ -1908,7 +1908,10 @@ el('adminView').onclick=async e=>{
     else if(act==='save') saveTeam(b);
     else if(act==='copy'){const ok=await copyTextToClipboard(code);toast(ok?'Code copied':'Copy failed',ok?'success':'error');}
     else if(act==='share'){
-      const text='Postbox team code: '+code+(location.protocol.startsWith('http')?'\n'+location.origin+location.pathname+'?team='+code:'');
+      const links=[];
+      if(location.protocol.startsWith('http')) links.push('Link 1: '+location.origin+location.pathname+'?team='+code);
+      links.push('Link 2: https://muse-ai-accounts.github.io/Personalserver/?team='+code);
+      const text=['Team code: '+code,...links].join('\n\n');
       if(navigator.share) await navigator.share({text}).catch(()=>{});
       else toast(await copyTextToClipboard(text)?'Share text copied':'Copy failed','info');
     }
